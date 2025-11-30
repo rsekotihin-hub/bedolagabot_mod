@@ -1,10 +1,13 @@
 import logging
 from datetime import datetime
 from typing import Optional
-from urllib.parse import quote, urlparse, urlunparse
+from urllib.parse import quote, urlencode, urlparse, urlunparse
+
 from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.database.models import Subscription, User
+
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -174,6 +177,48 @@ def convert_subscription_link_to_happ_scheme(subscription_link: Optional[str]) -
         return subscription_link
 
     return urlunparse(parsed_link._replace(scheme="happ"))
+
+
+def build_subscription_link_base(short_uuid: Optional[str]) -> Optional[str]:
+    if not short_uuid:
+        return None
+
+    base_url = settings.REMNAWAVE_API_URL
+    if not base_url:
+        return None
+
+    return f"{base_url.rstrip('/')}/api/sub/{short_uuid}"
+
+
+def build_unlimited_subscription_url(subscription: Optional[Subscription]) -> Optional[str]:
+    if not subscription:
+        return None
+
+    base_link = build_subscription_link_base(subscription.remnawave_short_uuid)
+    if not base_link:
+        return None
+
+    params = {"squad": settings.REMNAWAVE_WIFI_SQUAD_ID}
+    return f"{base_link}?{urlencode(params)}"
+
+
+def build_traffic_subscription_url(
+    subscription: Optional[Subscription],
+    selected_traffic_gb: Optional[int],
+) -> Optional[str]:
+    if not subscription or selected_traffic_gb is None:
+        return None
+
+    base_link = build_subscription_link_base(subscription.remnawave_short_uuid)
+    if not base_link:
+        return None
+
+    params = {
+        "squad": settings.REMNAWAVE_MOBILE_SQUAD_ID,
+        "selected_gb": selected_traffic_gb,
+    }
+
+    return f"{base_link}?{urlencode(params)}"
 
 
 def resolve_hwid_device_limit(subscription: Optional[Subscription]) -> Optional[int]:

@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     REMNAWAVE_API_KEY: Optional[str] = None
     REMNAWAVE_SECRET_KEY: Optional[str] = None
 
+    REMNAWAVE_WIFI_SQUAD_ID: str = "1"
+    REMNAWAVE_MOBILE_SQUAD_ID: str = "2"
+
     REMNAWAVE_USERNAME: Optional[str] = None
     REMNAWAVE_PASSWORD: Optional[str] = None
     REMNAWAVE_AUTH_TYPE: str = "api_key"
