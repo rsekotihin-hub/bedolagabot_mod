@@ -117,6 +117,8 @@ from app.utils.subscription_utils import (
     convert_subscription_link_to_happ_scheme,
     get_display_subscription_link,
     get_happ_cryptolink_redirect_link,
+    build_traffic_subscription_url,
+    build_unlimited_subscription_url,
     resolve_simple_subscription_device_limit,
 )
 from app.utils.timezone import format_local_datetime
@@ -2366,113 +2368,147 @@ async def confirm_purchase(
             )
 
         if remnawave_user and subscription_link:
-            if settings.is_happ_cryptolink_mode():
-                success_text = (
-                        f"{texts.SUBSCRIPTION_PURCHASED}\n\n"
-                        + texts.t(
-                    "SUBSCRIPTION_HAPP_LINK_PROMPT",
-                    "🔒 Ссылка на подписку создана. Нажмите кнопку \"Подключиться\" ниже, чтобы открыть её в Happ.",
-                )
-                        + "\n\n"
-                        + texts.t(
-                    "SUBSCRIPTION_IMPORT_INSTRUCTION_PROMPT",
-                    "📱 Нажмите кнопку ниже, чтобы получить инструкцию по настройке VPN на вашем устройстве",
-                )
-                )
-            elif hide_subscription_link:
-                success_text = (
-                        f"{texts.SUBSCRIPTION_PURCHASED}\n\n"
-                        + texts.t(
-                    "SUBSCRIPTION_LINK_HIDDEN_NOTICE",
-                    "ℹ️ Ссылка подписки доступна по кнопкам ниже или в разделе \"Моя подписка\".",
-                )
-                        + "\n\n"
-                        + texts.t(
-                    "SUBSCRIPTION_IMPORT_INSTRUCTION_PROMPT",
-                    "📱 Нажмите кнопку ниже, чтобы получить инструкцию по настройке VPN на вашем устройстве",
-                )
-                )
-            else:
-                import_link_section = texts.t(
-                    "SUBSCRIPTION_IMPORT_LINK_SECTION",
-                    "🔗 <b>Ваша ссылка для импорта в VPN приложение:</b>\\n<code>{subscription_url}</code>",
-                ).format(subscription_url=subscription_link)
+            wifi_button_label = "Подписка работающая на Wi=Fi"
+            mobile_button_label = "Подписка для мобильного интернета"
 
+            unlimited_url = build_unlimited_subscription_url(subscription)
+            traffic_url = build_traffic_subscription_url(
+                subscription,
+                final_traffic_gb,
+            )
+
+            if unlimited_url or traffic_url:
                 success_text = (
                     f"{texts.SUBSCRIPTION_PURCHASED}\n\n"
-                    f"{import_link_section}\n\n"
-                    f"{texts.t('SUBSCRIPTION_IMPORT_INSTRUCTION_PROMPT', '📱 Нажмите кнопку ниже, чтобы получить инструкцию по настройке VPN на вашем устройстве')}"
+                    f"{wifi_button_label}\n"
+                    f"{mobile_button_label}"
                 )
 
-            if discount_note:
-                success_text = f"{success_text}\n\n{discount_note}"
+                if discount_note:
+                    success_text = f"{success_text}\n\n{discount_note}"
 
-            connect_mode = settings.CONNECT_BUTTON_MODE
+                buttons: List[List[InlineKeyboardButton]] = []
 
-            if connect_mode == "miniapp_subscription":
-                connect_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [
+                if unlimited_url:
+                    buttons.append([
                         InlineKeyboardButton(
-                            text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"),
-                            web_app=types.WebAppInfo(url=subscription_link),
+                            text=wifi_button_label,
+                            url=unlimited_url,
                         )
-                    ],
-                    [InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
-                                          callback_data="back_to_menu")],
-                ])
-            elif connect_mode == "miniapp_custom":
-                if not settings.MINIAPP_CUSTOM_URL:
-                    await callback.answer(
-                        texts.t(
-                            "CUSTOM_MINIAPP_URL_NOT_SET",
-                            "⚠ Кастомная ссылка для мини-приложения не настроена",
-                        ),
-                        show_alert=True,
+                    ])
+
+                if traffic_url:
+                    buttons.append([
+                        InlineKeyboardButton(
+                            text=mobile_button_label,
+                            url=traffic_url,
+                        )
+                    ])
+
+                buttons.append([
+                    InlineKeyboardButton(
+                        text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
+                        callback_data="back_to_menu",
                     )
-                    return
+                ])
 
-                connect_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"),
-                            web_app=types.WebAppInfo(url=settings.MINIAPP_CUSTOM_URL),
-                        )
-                    ],
-                    [InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
-                                          callback_data="back_to_menu")],
-                ])
-            elif connect_mode == "link":
-                rows = [
-                    [InlineKeyboardButton(text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"), url=subscription_link)]
-                ]
-                happ_row = get_happ_download_button_row(texts)
-                if happ_row:
-                    rows.append(happ_row)
-                rows.append([InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
-                                                  callback_data="back_to_menu")])
-                connect_keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
-            elif connect_mode == "happ_cryptolink":
-                rows = [
-                    [
-                        InlineKeyboardButton(
-                            text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"),
-                            callback_data="open_subscription_link",
-                        )
-                    ]
-                ]
-                happ_row = get_happ_download_button_row(texts)
-                if happ_row:
-                    rows.append(happ_row)
-                rows.append([InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
-                                                  callback_data="back_to_menu")])
-                connect_keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
+                connect_keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
             else:
-                connect_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"),
-                                          callback_data="subscription_connect")],
-                    [InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
-                                          callback_data="back_to_menu")],
-                ])
+                if settings.is_happ_cryptolink_mode():
+                    success_text = (
+                            f"{texts.SUBSCRIPTION_PURCHASED}\n\n"
+                            + texts.t(
+                        "SUBSCRIPTION_HAPP_LINK_PROMPT",
+                        "🔒 Ссылка на подписку создана. Нажмите кнопку \"Подключиться\" ниже, чтобы открыть её в Happ.",
+                    )
+                            + "\n\n"
+                            + texts.t(
+                        "SUBSCRIPTION_IMPORT_INSTRUCTION_PROMPT",
+                        "📱 Нажмите кнопку ниже, чтобы получить инструкцию по настройке VPN на вашем устройстве",
+                    )
+                    )
+                elif hide_subscription_link:
+                    success_text = (
+                            f"{texts.SUBSCRIPTION_PURCHASED}\n\n"
+                            + texts.t(
+                        "SUBSCRIPTION_LINK_HIDDEN_NOTICE",
+                        "ℹ️ Ссылка подписки доступна по кнопкам ниже или в разделе \"Моя подписка\".",
+                    )
+                            + "\n\n"
+                            + texts.t(
+                        "SUBSCRIPTION_IMPORT_INSTRUCTION_PROMPT",
+                        "📱 Нажмите кнопку ниже, чтобы получить инструкцию по настройке VPN на вашем устройстве",
+                    )
+                    )
+                else:
+                    import_link_section = texts.t(
+                        "SUBSCRIPTION_IMPORT_LINK_SECTION",
+                        "🔗 <b>Ваша ссылка для импорта в VPN приложение:</b>\n<code>{subscription_url}</code>",
+                    ).format(subscription_url=subscription_link)
+
+                    success_text = (
+                        f"{texts.SUBSCRIPTION_PURCHASED}\n\n"
+                        f"{import_link_section}\n\n"
+                        f"{texts.t('SUBSCRIPTION_IMPORT_INSTRUCTION_PROMPT', '📱 Нажмите кнопку ниже, чтобы получить инструкцию по настройке VPN на вашем устройстве')}"
+                    )
+                if discount_note:
+                    success_text = f"{success_text}\n\n{discount_note}"
+                connect_mode = settings.CONNECT_BUTTON_MODE
+
+                if connect_mode == "miniapp_subscription":
+                    connect_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"),
+                                web_app=types.WebAppInfo(url=subscription_link),
+                            )
+                        ],
+                        [InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
+                                              callback_data="back_to_menu")],
+                    ])
+                elif connect_mode == "miniapp_custom":
+                    custom_button = build_miniapp_or_callback_button(texts, subscription_link)
+
+                    rows = []
+                    if custom_button:
+                        rows.append([custom_button])
+
+                    rows.append([InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
+                                                      callback_data="back_to_menu")])
+
+                    connect_keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
+                elif settings.SHOULD_OPEN_SUBSCRIPTION_LINK_DIRECTLY:
+                    connect_keyboard = InlineKeyboardMarkup(
+                        inline_keyboard=[
+                            [
+                                InlineKeyboardButton(
+                                    text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"),
+                                    url=subscription_link,
+                                )
+                            ],
+                            [
+                                InlineKeyboardButton(
+                                    text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
+                                    callback_data="back_to_menu",
+                                )
+                            ],
+                        ]
+                    )
+                else:
+                    rows = [
+                        [
+                            InlineKeyboardButton(
+                                text=texts.t("CONNECT_BUTTON", "🔗 Подключиться"),
+                                callback_data="open_subscription_link",
+                            )
+                        ]
+                    ]
+                    happ_row = get_happ_download_button_row(texts)
+                    if happ_row:
+                        rows.append(happ_row)
+                    rows.append([InlineKeyboardButton(text=texts.t("BACK_TO_MAIN_MENU_BUTTON", "⬅️ В главное меню"),
+                                                      callback_data="back_to_menu")])
+                    connect_keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
 
             await callback.message.edit_text(
                 success_text,
